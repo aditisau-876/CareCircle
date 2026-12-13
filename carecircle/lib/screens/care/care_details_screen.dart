@@ -26,6 +26,8 @@ class _CareDetailsScreenState extends State<CareDetailsScreen> {
 
   final _addressController = TextEditingController();
   final _instructionsController = TextEditingController();
+  final _latitudeController = TextEditingController();
+  final _longitudeController = TextEditingController();
 
   String? _duration;
   String? _mobility;
@@ -63,6 +65,8 @@ class _CareDetailsScreenState extends State<CareDetailsScreen> {
   void dispose() {
     _addressController.dispose();
     _instructionsController.dispose();
+    _latitudeController.dispose();
+    _longitudeController.dispose();
     super.dispose();
   }
 
@@ -85,6 +89,28 @@ class _CareDetailsScreenState extends State<CareDetailsScreen> {
       return;
     }
 
+    final latitudeText = _latitudeController.text.trim();
+    final longitudeText = _longitudeController.text.trim();
+    if (latitudeText.isEmpty || longitudeText.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter both map coordinates so CareCircle can find nearby helpers.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    final latitude = double.tryParse(latitudeText);
+    final longitude = double.tryParse(longitudeText);
+    if (latitude == null || longitude == null ||
+        latitude < -90 || latitude > 90 ||
+        longitude < -180 || longitude > 180) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter valid latitude and longitude values.')),
+      );
+      return;
+    }
+
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ReviewCareRequestScreen(
@@ -93,6 +119,8 @@ class _CareDetailsScreenState extends State<CareDetailsScreen> {
           date: widget.date,
           time: widget.time,
           address: _addressController.text.trim(),
+          latitude: latitude,
+          longitude: longitude,
           duration: _duration!,
           mobility: _mobility!,
           language: _language!,
@@ -178,6 +206,39 @@ class _CareDetailsScreenState extends State<CareDetailsScreen> {
                         },
                       ),
 
+                      const SizedBox(height: 26),
+
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: _latitudeController,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                              decoration: const InputDecoration(
+                                labelText: 'Latitude',
+                                hintText: 'e.g. 22.5726',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _longitudeController,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                              decoration: const InputDecoration(
+                                labelText: 'Longitude',
+                                hintText: 'e.g. 88.3639',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Use the coordinates of the care address. You can find them by opening the address in Google Maps and copying the map coordinates.',
+                        style: TextStyle(fontSize: 12, color: CareCircleColors.textSecondary, height: 1.4),
+                      ),
                       const SizedBox(height: 26),
 
                       _buildSectionTitle(

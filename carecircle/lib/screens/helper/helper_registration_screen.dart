@@ -18,6 +18,8 @@ class HelperRegistrationScreen extends StatefulWidget {
 class _HelperRegistrationScreenState extends State<HelperRegistrationScreen> {
   final _formKey = GlobalKey<FormState>();
   final _addressController = TextEditingController();
+  final _latitudeController = TextEditingController();
+  final _longitudeController = TextEditingController();
 
   static const List<String> _serviceOptions = [
     'Grocery pickup',
@@ -62,6 +64,8 @@ class _HelperRegistrationScreenState extends State<HelperRegistrationScreen> {
   @override
   void dispose() {
     _addressController.dispose();
+    _latitudeController.dispose();
+    _longitudeController.dispose();
     super.dispose();
   }
 
@@ -74,6 +78,15 @@ class _HelperRegistrationScreenState extends State<HelperRegistrationScreen> {
       return;
     }
 
+    final latitude = double.tryParse(_latitudeController.text.trim());
+    final longitude = double.tryParse(_longitudeController.text.trim());
+    if (latitude == null || longitude == null ||
+        latitude < -90 || latitude > 90 ||
+        longitude < -180 || longitude > 180) {
+      _showMessage('Enter valid latitude and longitude coordinates for your service area.');
+      return;
+    }
+
     setState(() => _saving = true);
 
     try {
@@ -82,6 +95,8 @@ class _HelperRegistrationScreenState extends State<HelperRegistrationScreen> {
         skills: _selectedSkills.toList()..sort(),
         languages: _selectedLanguages.toList()..sort(),
         serviceRadiusKm: _serviceRadius.round(),
+        latitude: latitude,
+        longitude: longitude,
       );
 
       if (!mounted) return;
@@ -177,6 +192,37 @@ class _HelperRegistrationScreenState extends State<HelperRegistrationScreen> {
                   alignLabelWithHint: true,
                   prefixIcon: Icon(Icons.location_on_outlined),
                 ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _latitudeController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Latitude',
+                        hintText: 'e.g. 22.5726',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _longitudeController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Longitude',
+                        hintText: 'e.g. 88.3639',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Enter coordinates for your service area. They help calculate distance and match you with nearby requests.',
+                style: TextStyle(fontSize: 12, color: CareCircleColors.textSecondary, height: 1.4),
               ),
               const SizedBox(height: 24),
               const _SectionTitle('Services you can provide'),
@@ -405,6 +451,24 @@ class _HelperDashboardScreenState extends State<HelperDashboardScreen> {
     }
   }
 
+
+  Future<void> _respondToOffer(int offerId, bool accept) async {
+    try {
+      if (accept) {
+        await HelperService.acceptOffer(offerId);
+        _message('Offer accepted. The request is now assigned to you.');
+      } else {
+        await HelperService.rejectOffer(offerId);
+        _message('Offer declined.');
+      }
+      await _loadDashboard();
+    } on ApiException catch (error) {
+      _message(error.message);
+    } catch (_) {
+      _message('Could not update this offer. Please try again.');
+    }
+  }
+
   void _message(String value) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -416,7 +480,8 @@ class _HelperDashboardScreenState extends State<HelperDashboardScreen> {
   Widget build(BuildContext context) {
     final pages = [
       _homeTab(),
-      _requestListTab('Incoming offers', _offers, emptyTitle: 'No offers yet',
+      _requestListTab('Incoming offers', _offers, isOfferList: true,
+          emptyTitle: 'No offers yet',
           emptyMessage: 'New offers assigned to your helper profile will appear here.'),
       _requestListTab('My requests', _myRequests,
           emptyTitle: 'No assigned requests',
@@ -638,6 +703,7 @@ class _HelperDashboardScreenState extends State<HelperDashboardScreen> {
     List<Map<String, dynamic>> requests, {
     required String emptyTitle,
     required String emptyMessage,
+    bool isOfferList = false,
   }) {
     return RefreshIndicator(
       onRefresh: _loadDashboard,
@@ -655,7 +721,16 @@ class _HelperDashboardScreenState extends State<HelperDashboardScreen> {
           else
             ...requests.map((request) => Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: _RequestCard(request: request),
+              child: _RequestCard(
+                request: request,
+                isOffer: isOfferList,
+                onAccept: isOfferList && request['offer_id'] is num
+                    ? () => _respondToOffer((request['offer_id'] as num).toInt(), true)
+                    : null,
+                onReject: isOfferList && request['offer_id'] is num
+                    ? () => _respondToOffer((request['offer_id'] as num).toInt(), false)
+                    : null,
+              ),
             )),
         ],
       ),
@@ -715,7 +790,16 @@ class _HelperDashboardScreenState extends State<HelperDashboardScreen> {
 
 class _RequestCard extends StatelessWidget {
   final Map<String, dynamic> request;
-  const _RequestCard({required this.request});
+  final bool isOffer;
+  final VoidCallback? onAccept;
+  final VoidCallback? onReject;
+
+  const _RequestCard({
+    required this.request,
+    this.isOffer = false,
+    this.onAccept,
+    this.onReject,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -748,6 +832,33 @@ class _RequestCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text('Request #$id  •  $date  •  ${_shortTime(time)}',
               style: const TextStyle(fontSize: 12, color: CareCircleColors.textSecondary)),
+          if (isOffer && (request['offer_status'] == 'pending')) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: onReject,
+                    child: const Text('Decline'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: onAccept,
+                    child: const Text('Accept offer'),
+                  ),
+                ),
+              ],
+            ),
+            if (request['distance_km'] is num) ...[
+              const SizedBox(height: 8),
+              Text(
+                'About ${(request['distance_km'] as num).toStringAsFixed(1)} km away',
+                style: const TextStyle(fontSize: 12, color: CareCircleColors.textSecondary),
+              ),
+            ],
+          ],
         ],
       ),
     );

@@ -11,6 +11,8 @@ class ReviewCareRequestScreen extends StatefulWidget {
   final DateTime date;
   final TimeOfDay time;
   final String address;
+  final double latitude;
+  final double longitude;
   final String duration;
   final String mobility;
   final String language;
@@ -24,6 +26,8 @@ class ReviewCareRequestScreen extends StatefulWidget {
     required this.date,
     required this.time,
     required this.address,
+    required this.latitude,
+    required this.longitude,
     required this.duration,
     required this.mobility,
     required this.language,
@@ -38,6 +42,8 @@ class ReviewCareRequestScreen extends StatefulWidget {
 
 class _ReviewCareRequestScreenState extends State<ReviewCareRequestScreen> {
   bool _isSubmitting = false;
+  String? _matchingMessage;
+  int _offersCreated = 0;
 
   String _formatDate(DateTime value) {
     const months = [
@@ -64,6 +70,8 @@ class _ReviewCareRequestScreenState extends State<ReviewCareRequestScreen> {
         elderlyName: widget.elderlyName,
         service: widget.service,
         address: widget.address,
+        latitude: widget.latitude,
+        longitude: widget.longitude,
         date: widget.date,
         time: _formatTime(widget.time),
         duration: widget.duration,
@@ -72,6 +80,17 @@ class _ReviewCareRequestScreenState extends State<ReviewCareRequestScreen> {
         instructions: widget.instructions,
         familySharing: widget.familySharing,
       );
+
+      try {
+        final matching = await CareRequestService.findHelpers(savedRequest['id'] as int);
+        _offersCreated = (matching['offers_created'] as num?)?.toInt() ?? 0;
+        _matchingMessage = matching['message'] as String? ??
+            'Helper matching has been started.';
+      } on ApiException catch (matchingError) {
+        // The request has already been saved. Preserve it and explain why
+        // matching did not start rather than making the family submit twice.
+        _matchingMessage = matchingError.message;
+      }
 
       if (!mounted) return;
 
@@ -85,6 +104,8 @@ class _ReviewCareRequestScreenState extends State<ReviewCareRequestScreen> {
             time: widget.time,
             address: widget.address,
             status: savedRequest['status'] as String? ?? 'pending',
+            offersCreated: _offersCreated,
+            matchingMessage: _matchingMessage ?? 'Helper matching could not be started.',
           ),
         ),
       );
@@ -202,7 +223,7 @@ class _ReviewCareRequestScreenState extends State<ReviewCareRequestScreen> {
                     ),
                     const SizedBox(height: 16),
                     const Text(
-                      'Submitting this request saves it to the server. Helper matching will be handled in the next workflow step.',
+                      'Your request will be saved and matching will be started using the care location coordinates.',
                       style: TextStyle(
                         color: CareCircleColors.textSecondary,
                         fontSize: 12,

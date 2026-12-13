@@ -12,6 +12,8 @@ class RequestSubmittedScreen extends StatelessWidget {
   final TimeOfDay time;
   final String address;
   final String status;
+  final int offersCreated;
+  final String matchingMessage;
 
   const RequestSubmittedScreen({
     super.key,
@@ -22,6 +24,8 @@ class RequestSubmittedScreen extends StatelessWidget {
     required this.time,
     required this.address,
     required this.status,
+    this.offersCreated = 0,
+    this.matchingMessage = 'Helper matching is pending.',
   });
 
   String _formatDate(DateTime value) {
@@ -141,7 +145,9 @@ class RequestSubmittedScreen extends StatelessWidget {
                         SizedBox(width: 11),
                         Expanded(
                           child: Text(
-                            'Status: Pending. Helper matching and live tracking will become available once those workflows are connected.',
+                            offersCreated > 0
+                                ? '$matchingMessage You can refresh your request history to see when a helper accepts.'
+                                : matchingMessage,
                             style: TextStyle(
                               color: CareCircleColors.primaryDark,
                               fontSize: 13,

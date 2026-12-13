@@ -21,6 +21,10 @@ class CareRequestService {
     double? latitude,
     double? longitude,
   }) async {
+    if ((latitude == null) != (longitude == null)) {
+      throw const ApiException('Enter both latitude and longitude, or leave both blank.');
+    }
+
     final payload = <String, dynamic>{
       'elderly_name': elderlyName.trim(),
       'service': service == 'Document / bill assistance'
@@ -95,6 +99,28 @@ class CareRequestService {
     }
 
     return response;
+  }
+
+
+  /// Starts backend matching after the request has been saved.
+  static Future<Map<String, dynamic>> findHelpers(int requestId) async {
+    final response = await ApiClient.post(
+      '$_basePath/$requestId/find-helpers',
+      authenticated: true,
+    );
+    if (response is! Map) {
+      throw const ApiException('The server returned an invalid matching response.');
+    }
+    return Map<String, dynamic>.from(response);
+  }
+
+  /// Retrieves the latest tracking snapshot for a family-owned request.
+  static Future<Map<String, dynamic>> getTracking(int requestId) async {
+    final response = await ApiClient.get('/api/tracking/$requestId');
+    if (response is! Map) {
+      throw const ApiException('The server returned an invalid tracking response.');
+    }
+    return Map<String, dynamic>.from(response);
   }
 
   static String _dateOnly(DateTime value) {

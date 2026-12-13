@@ -53,6 +53,8 @@ class HelperService {
     required List<String> skills,
     required List<String> languages,
     required int serviceRadiusKm,
+    required double latitude,
+    required double longitude,
   }) async {
     final result = await ApiClient.put(
       _profilePath,
@@ -61,6 +63,8 @@ class HelperService {
         'skills': skills.join(', '),
         'languages': languages.join(', '),
         'service_radius_km': serviceRadiusKm,
+        'latitude': latitude,
+        'longitude': longitude,
       },
     );
 
