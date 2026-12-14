@@ -1,4 +1,6 @@
 from datetime import datetime, timezone
+import hashlib
+import hmac
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import SQLAlchemyError
@@ -419,6 +421,7 @@ def get_my_requests(
     active_statuses = [
         "assigned",
         "on_the_way",
+        "arrival_requested",
         "arrived",
         "in_progress",
     ]
@@ -457,3 +460,174 @@ def get_completed_requests(
         .order_by(models.CareRequest.id.desc())
         .all()
     )
+
+@router.post(
+    "/requests/{request_id}/status",
+    response_model=schemas.CareRequestRead,
+)
+def update_assigned_request_status(
+    request_id: int,
+    data: schemas.HelperLifecycleUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Only the assigned helper can move a request through its lifecycle."""
+    require_helper(current_user)
+    try:
+        profile = require_own_profile(db, current_user.id)
+        care_request = (
+            db.query(models.CareRequest)
+            .filter(
+                models.CareRequest.id == request_id,
+                models.CareRequest.helper_id == profile.id,
+            )
+            .with_for_update()
+            .first()
+        )
+        if care_request is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Assigned care request not found.",
+            )
+
+        allowed = {
+            "assigned": "on_the_way",
+            "on_the_way": "arrival_requested",
+            "arrived": "in_progress",
+            "in_progress": "completed",
+        }
+        expected = allowed.get(care_request.status)
+        if expected != data.status:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Invalid status transition from '{care_request.status}' to '{data.status}'.",
+            )
+
+        if data.status == "completed":
+            if data.purchase_amount is None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Enter the purchase or service amount before completing the task.",
+                )
+            care_request.completed_at = datetime.now(timezone.utc)
+            care_request.completion_notes = (data.completion_notes or "").strip() or None
+            care_request.purchase_amount = data.purchase_amount
+            care_request.receipt_added = data.receipt_added
+
+        care_request.status = data.status
+        db.add(models.CareStatusEvent(
+            care_request_id=care_request.id,
+            status=data.status,
+            note=(
+                data.completion_notes.strip()
+                if data.status == "completed" and data.completion_notes
+                else f"Helper updated the request to {data.status.replace('_', ' ')}."
+            ),
+        ))
+        db.commit()
+        db.refresh(care_request)
+        return care_request
+
+    except HTTPException:
+        db.rollback()
+        raise
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not update the care request status.",
+        ) from exc
+
+
+@router.post(
+    "/requests/{request_id}/verify-arrival",
+    response_model=schemas.CareRequestRead,
+)
+def verify_assigned_request_arrival(
+    request_id: int,
+    data: schemas.ArrivalCodeVerify,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Assigned helper submits the PIN that the family generated in its app."""
+    require_helper(current_user)
+    try:
+        profile = require_own_profile(db, current_user.id)
+        care_request = (
+            db.query(models.CareRequest)
+            .filter(
+                models.CareRequest.id == request_id,
+                models.CareRequest.helper_id == profile.id,
+            )
+            .with_for_update()
+            .first()
+        )
+        if care_request is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Assigned care request not found.",
+            )
+        if care_request.status != "arrival_requested":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Arrival verification is not currently pending.",
+            )
+        if care_request.arrival_code_hash is None or care_request.arrival_code_expires_at is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="The family must generate an arrival PIN first.",
+            )
+
+        now = datetime.now(timezone.utc)
+        expiry = care_request.arrival_code_expires_at
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        if expiry <= now:
+            care_request.arrival_code_hash = None
+            care_request.arrival_code_expires_at = None
+            care_request.arrival_code_attempts = 0
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_410_GONE,
+                detail="The arrival PIN expired. Ask the family to generate a new one.",
+            )
+
+        if care_request.arrival_code_attempts >= 5:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many incorrect PIN attempts. Ask the family to generate a new PIN.",
+            )
+
+        supplied_hash = hashlib.sha256(data.code.encode("utf-8")).hexdigest()
+        if not hmac.compare_digest(supplied_hash, care_request.arrival_code_hash):
+            care_request.arrival_code_attempts += 1
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Incorrect arrival PIN.",
+            )
+
+        care_request.status = "arrived"
+        care_request.arrival_verified_at = now
+        care_request.arrival_code_hash = None
+        care_request.arrival_code_expires_at = None
+        care_request.arrival_code_attempts = 0
+        db.add(models.CareStatusEvent(
+            care_request_id=care_request.id,
+            status="arrived",
+            note="Family-generated arrival PIN verified successfully.",
+        ))
+        db.commit()
+        db.refresh(care_request)
+        return care_request
+
+    except HTTPException:
+        db.rollback()
+        raise
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not verify helper arrival.",
+        ) from exc
+

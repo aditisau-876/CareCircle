@@ -123,6 +123,30 @@ class CareRequestService {
     return Map<String, dynamic>.from(response);
   }
 
+  /// Family-only: creates a short-lived arrival PIN after the helper requests verification.
+  static Future<Map<String, dynamic>> issueArrivalCode(int requestId) async {
+    final response = await ApiClient.post(
+      '/api/tracking/$requestId/arrival-code',
+      authenticated: true,
+    );
+    if (response is! Map) {
+      throw const ApiException('The server returned an invalid arrival PIN response.');
+    }
+    return Map<String, dynamic>.from(response);
+  }
+
+  /// Family confirms the helper's completion report.
+  static Future<Map<String, dynamic>> confirmCompletion(int requestId) async {
+    final response = await ApiClient.post(
+      '/api/tracking/$requestId/confirm-completion',
+      authenticated: true,
+    );
+    if (response is! Map) {
+      throw const ApiException('The server returned an invalid completion response.');
+    }
+    return Map<String, dynamic>.from(response);
+  }
+
   static String _dateOnly(DateTime value) {
     final year = value.year.toString().padLeft(4, '0');
     final month = value.month.toString().padLeft(2, '0');

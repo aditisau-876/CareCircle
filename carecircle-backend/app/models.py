@@ -179,6 +179,33 @@ class CareRequest(Base):
     status: Mapped[str] = mapped_column(
         String(30), nullable=False, default="pending", index=True
     )
+    arrival_code_hash: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
+    arrival_code_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    arrival_code_attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0
+    )
+    arrival_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    completion_notes: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )
+    purchase_amount: Mapped[float | None] = mapped_column(
+        Float, nullable=True
+    )
+    receipt_added: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
+    family_confirmed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import 'family_care_lifecycle_screen.dart';
 
 /// Confirms that a request was persisted by the backend.
 /// This screen intentionally does not pretend that a helper has been matched.
@@ -138,11 +139,11 @@ class RequestSubmittedScreen extends StatelessWidget {
                       color: CareCircleColors.primaryLight,
                       borderRadius: BorderRadius.circular(18),
                     ),
-                    child: const Row(
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.info_outline_rounded, color: CareCircleColors.primary),
-                        SizedBox(width: 11),
+                        const Icon(Icons.info_outline_rounded, color: CareCircleColors.primary),
+                        const SizedBox(width: 11),
                         Expanded(
                           child: Text(
                             offersCreated > 0
@@ -158,7 +159,24 @@ class RequestSubmittedScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 26),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => FamilyCareLifecycleScreen(
+                              requestId: requestId,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.timeline_rounded),
+                      label: const Text('Track this care request'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(

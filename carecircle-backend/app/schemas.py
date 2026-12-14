@@ -48,7 +48,37 @@ class CareRequestRead(BaseModel):
     instructions: str
     family_sharing: bool
     status: str
+    arrival_verified_at: datetime | None = None
+    completed_at: datetime | None = None
+    completion_notes: str | None = None
+    purchase_amount: float | None = None
+    receipt_added: bool = False
+    family_confirmed_at: datetime | None = None
     created_at: datetime
+
+
+class HelperLifecycleUpdate(BaseModel):
+    status: Literal["on_the_way", "arrival_requested", "in_progress", "completed"]
+    completion_notes: str | None = Field(default=None, max_length=2000)
+    purchase_amount: float | None = Field(default=None, ge=0, le=10000000)
+    receipt_added: bool = False
+
+
+class ArrivalCodeVerify(BaseModel):
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class ArrivalCodeRead(BaseModel):
+    request_id: int
+    code: str
+    expires_at: datetime
+    message: str
+
+
+class LifecycleActionRead(BaseModel):
+    request_id: int
+    status: str
+    message: str
 
 
 class HealthResponse(BaseModel):

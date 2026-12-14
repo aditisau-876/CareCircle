@@ -114,6 +114,36 @@ class HelperService {
     return _list(result, 'assigned requests');
   }
 
+  static Future<Map<String, dynamic>> updateRequestStatus({
+    required int requestId,
+    required String status,
+    String? completionNotes,
+    double? purchaseAmount,
+    bool receiptAdded = false,
+  }) async {
+    final result = await ApiClient.post(
+      '/api/helper/requests/$requestId/status',
+      body: {
+        'status': status,
+        'completion_notes': completionNotes,
+        'purchase_amount': purchaseAmount,
+        'receipt_added': receiptAdded,
+      },
+    );
+    return _map(result, 'request lifecycle update');
+  }
+
+  static Future<Map<String, dynamic>> verifyArrival({
+    required int requestId,
+    required String code,
+  }) async {
+    final result = await ApiClient.post(
+      '/api/helper/requests/$requestId/verify-arrival',
+      body: {'code': code},
+    );
+    return _map(result, 'arrival verification');
+  }
+
   static Future<List<Map<String, dynamic>>> getCompletedRequests() async {
     final result = await ApiClient.get(_completedPath);
     return _list(result, 'completed requests');

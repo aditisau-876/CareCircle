@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../features/auth/data/auth_service.dart';
 import '../../features/helper/data/helper_service.dart';
+import '../care/helper_care_lifecycle_screen.dart';
 import '../../core/network/api_client.dart';
 
 /// Helper onboarding screen. Account name and phone come from the signed-in
@@ -730,6 +731,17 @@ class _HelperDashboardScreenState extends State<HelperDashboardScreen> {
                 onReject: isOfferList && request['offer_id'] is num
                     ? () => _respondToOffer((request['offer_id'] as num).toInt(), false)
                     : null,
+                onTap: !isOfferList && request['id'] is num
+                    ? () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => HelperCareLifecycleScreen(
+                              initialRequest: request,
+                            ),
+                          ),
+                        ).then((_) => _loadDashboard());
+                      }
+                    : null,
               ),
             )),
         ],
@@ -793,12 +805,14 @@ class _RequestCard extends StatelessWidget {
   final bool isOffer;
   final VoidCallback? onAccept;
   final VoidCallback? onReject;
+  final VoidCallback? onTap;
 
   const _RequestCard({
     required this.request,
     this.isOffer = false,
     this.onAccept,
     this.onReject,
+    this.onTap,
   });
 
   @override
@@ -811,7 +825,10 @@ class _RequestCard extends StatelessWidget {
     final date = request['scheduled_date']?.toString() ?? '';
     final time = request['scheduled_time']?.toString() ?? '';
 
-    return _Panel(
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: _Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -860,6 +877,7 @@ class _RequestCard extends StatelessWidget {
             ],
           ],
         ],
+      ),
       ),
     );
   }

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
-import 'care_tracking_screen.dart';
+import '../../core/network/api_client.dart';
+import '../../features/helper/data/helper_service.dart';
 
 class ArrivalVerificationScreen extends StatefulWidget {
   final String elderlyName;
@@ -15,6 +16,7 @@ class ArrivalVerificationScreen extends StatefulWidget {
   final String language;
   final String instructions;
   final bool familySharing;
+  final int? requestId;
 
   const ArrivalVerificationScreen({
     super.key,
@@ -28,6 +30,7 @@ class ArrivalVerificationScreen extends StatefulWidget {
     required this.language,
     required this.instructions,
     required this.familySharing,
+    this.requestId,
   });
 
   @override
@@ -39,10 +42,7 @@ class _ArrivalVerificationScreenState
     extends State<ArrivalVerificationScreen> {
   final TextEditingController _otpController = TextEditingController();
 
-  static const String _demoOtp = '2468';
-
   bool _isVerifying = false;
-  bool _showDemoCode = false;
 
   @override
   void dispose() {
@@ -52,30 +52,30 @@ class _ArrivalVerificationScreenState
 
   Future<void> _verifyOtp() async {
     final otp = _otpController.text.trim();
-
-    if (otp.length != 4) {
-      _showMessage('Please enter the 4-digit verification code.');
+    if (requestId == null) {
+      _showMessage('This screen must be opened from an assigned helper request. Open the request from the Helper dashboard.');
+      return;
+    }
+    if (!RegExp(r'^\d{6}$').hasMatch(otp)) {
+      _showMessage('Enter the six-digit PIN shared by the family.');
       return;
     }
 
-    if (otp != _demoOtp) {
-      _showMessage('Incorrect code. Please try again.');
-      return;
+    setState(() => _isVerifying = true);
+    try {
+      await HelperService.verifyArrival(requestId: requestId!, code: otp);
+      if (!mounted) return;
+      setState(() => _isVerifying = false);
+      await _showSuccessDialog();
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _isVerifying = false);
+      _showMessage(error.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isVerifying = false);
+      _showMessage('Could not verify arrival. Please try again.');
     }
-
-    setState(() {
-      _isVerifying = true;
-    });
-
-    await Future.delayed(const Duration(milliseconds: 900));
-
-    if (!mounted) return;
-
-    setState(() {
-      _isVerifying = false;
-    });
-
-    await _showSuccessDialog();
   }
 
   void _showMessage(String message) {
@@ -136,24 +136,7 @@ class _ArrivalVerificationScreenState
 
     if (!mounted) return;
 
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (_) => CareTrackingScreen(
-          elderlyName: widget.elderlyName,
-          service: widget.service,
-          date: widget.date,
-          time: widget.time,
-          address: widget.address,
-          duration: widget.duration,
-          mobility: widget.mobility,
-          language: widget.language,
-          instructions: widget.instructions,
-          familySharing: widget.familySharing,
-          initialStep: 3,
-        ),
-      ),
-    );
+    Navigator.of(context).pop();
   }
 
   String _formatDate() {
@@ -447,7 +430,7 @@ class _ArrivalVerificationScreenState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Enter verification code',
+            'Enter family arrival PIN',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w700,
@@ -456,7 +439,7 @@ class _ArrivalVerificationScreenState
           ),
           const SizedBox(height: 7),
           const Text(
-            'Ask the helper for the 4-digit arrival code.',
+            'Ask the family for the six-digit arrival PIN.',
             style: TextStyle(
               fontSize: 13,
               height: 1.45,
@@ -467,7 +450,7 @@ class _ArrivalVerificationScreenState
           TextFormField(
             controller: _otpController,
             keyboardType: TextInputType.number,
-            maxLength: 4,
+            maxLength: 6,
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 26,
@@ -475,46 +458,11 @@ class _ArrivalVerificationScreenState
               letterSpacing: 10,
             ),
             decoration: const InputDecoration(
-              hintText: '••••',
+              hintText: '••••••',
               counterText: '',
             ),
           ),
           const SizedBox(height: 14),
-          if (_showDemoCode)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: CareCircleColors.secondaryLight,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: const Text(
-                'Demo verification code: 2468',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: CareCircleColors.textPrimary,
-                ),
-              ),
-            ),
-          if (_showDemoCode) const SizedBox(height: 12),
-          TextButton.icon(
-            onPressed: () {
-              setState(() {
-                _showDemoCode = !_showDemoCode;
-              });
-            },
-            icon: Icon(
-              _showDemoCode
-                  ? Icons.visibility_off_outlined
-                  : Icons.visibility_outlined,
-            ),
-            label: Text(
-              _showDemoCode
-                  ? 'Hide demo code'
-                  : 'Show demo code',
-            ),
-          ),
           const SizedBox(height: 6),
           ElevatedButton(
             onPressed: _isVerifying ? null : _verifyOtp,

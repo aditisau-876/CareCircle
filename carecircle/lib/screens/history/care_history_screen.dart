@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../care/family_care_lifecycle_screen.dart';
 import '../../features/care/data/family_care_service.dart';
 
 class CareHistoryScreen extends StatefulWidget {
@@ -291,6 +292,26 @@ class _CareHistoryScreenState extends State<CareHistoryScreen> {
               if (_string(request['language'], '').isNotEmpty) _detailRow('Preferred language', _string(request['language'], '')),
               if (_string(request['instructions'], '').isNotEmpty) _detailRow('Instructions', _string(request['instructions'], '')),
               const SizedBox(height: 15),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: request['id'] is num
+                      ? () {
+                          Navigator.pop(sheetContext);
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => FamilyCareLifecycleScreen(
+                                requestId: (request['id'] as num).toInt(),
+                              ),
+                            ),
+                          );
+                        }
+                      : null,
+                  icon: const Icon(Icons.timeline_rounded),
+                  label: const Text('Open live request tracking'),
+                ),
+              ),
+              const SizedBox(height: 8),
               SizedBox(width: double.infinity, child: ElevatedButton(onPressed: () => Navigator.pop(sheetContext), child: const Text('Close'))),
             ],
           ),
